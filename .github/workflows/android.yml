@@ -3,57 +3,86 @@ name: Build APK
 on:
   push:
     branches: [ main, master ]
-  pull_request:
+    paths-ignore: [ 'update/**' ]
   workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'   # weekly: keeps the signing key cache alive
 
 permissions:
   contents: write
+  pages: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      KEYSTORE_B64: ${{ secrets.AFAQ_KEYSTORE_B64 }}
+      AFAQ_BUILD: ${{ github.run_number }}
+      AFAQ_KEYSTORE: ${{ github.workspace }}/../afaq-key/afaq.jks
+      AFAQ_KEYSTORE_PASSWORD: afaqstudio
+      AFAQ_KEY_ALIAS: afaq
+      AFAQ_KEY_PASSWORD: afaqstudio
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+
+      # One fixed signing key, kept in the Actions cache, so every new build installs as an update.
+      - name: Restore signing key
+        id: key
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/../afaq-key
+          key: afaq-signing-key-v1
+      - name: Create signing key (first run only)
+        if: steps.key.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$(dirname "$AFAQ_KEYSTORE")"
+          keytool -genkeypair -keystore "$AFAQ_KEYSTORE" -storetype PKCS12 -alias afaq -keyalg RSA -keysize 2048 \
+            -validity 10000 -storepass afaqstudio -keypass afaqstudio -dname "CN=Afaq Al-Emara, L=Baghdad, C=IQ"
+      - name: Save signing key
+        if: steps.key.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/../afaq-key
+          key: afaq-signing-key-v1
+
+      - if: github.event_name != 'schedule'
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-
-      # Optional: a release key stored as repository secrets (see README).
-      - name: Decode signing key
-        if: env.KEYSTORE_B64 != ''
-        run: echo "$KEYSTORE_B64" | base64 -d > $RUNNER_TEMP/afaq.jks && echo "AFAQ_KEYSTORE=$RUNNER_TEMP/afaq.jks" >> $GITHUB_ENV
-
-      - name: Ensure debug key exists
-        run: |
-          mkdir -p ~/.config/.android ~/.android
-          for d in ~/.config/.android ~/.android; do
-            [ -f $d/debug.keystore ] || keytool -genkeypair -keystore $d/debug.keystore -storepass android -keypass android \
-              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          done
+      - if: github.event_name != 'schedule'
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build
-        env:
-          AFAQ_KEYSTORE_PASSWORD: ${{ secrets.AFAQ_KEYSTORE_PASSWORD }}
-          AFAQ_KEY_ALIAS: ${{ secrets.AFAQ_KEY_ALIAS }}
-          AFAQ_KEY_PASSWORD: ${{ secrets.AFAQ_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease assembleDebug --no-daemon
+        if: github.event_name != 'schedule'
+        run: ./gradlew assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'schedule'
         with:
           name: AfaqStudio-apk
-          path: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/*.apk
 
-      - name: Publish APK as a release
-        if: github.event_name != 'pull_request'
+      # Publish to GitHub Pages (served from the main branch): update/AfaqStudio.apk + update/version.json.
+      # The app reads version.json on launch and offers the update.
+      - name: Publish update to Pages
+        if: github.event_name != 'schedule'
         run: |
-          cp app/build/outputs/apk/release/app-release.apk AfaqStudio.apk
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest AfaqStudio.apk --title "استوديو آفاق العمارة - آخر نسخة" --notes "بناء تلقائي من ${GITHUB_SHA::7}" --latest
+          mkdir -p update
+          cp app/build/outputs/apk/release/app-release.apk update/AfaqStudio.apk
+          MSG=$(git log -1 --pretty=%s | sed 's/"/\\"/g')
+          printf '{\n  "versionCode": %s,\n  "versionName": "1.0.%s",\n  "apk": "AfaqStudio.apk",\n  "date": "%s",\n  "notes": "%s"\n}\n' \
+            "$AFAQ_BUILD" "$AFAQ_BUILD" "$(date -u +%Y-%m-%d)" "$MSG" > update/version.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update
+          git commit -m "Publish build 1.0.$AFAQ_BUILD [skip ci]"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin HEAD:"${GITHUB_REF_NAME}"
+          # Ask Pages to rebuild in case a bot push does not trigger it.
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" >/dev/null || true
         env:
           GH_TOKEN: ${{ github.token }}

@@ -14,6 +14,7 @@ import com.afaq.studio.ui.ProjectScreen
 import com.afaq.studio.ui.ProjectsScreen
 import com.afaq.studio.ui.Route
 import com.afaq.studio.ui.VideoStudioScreen
+import com.afaq.studio.update.UpdateDialog
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
                     is Route.Video -> VideoStudioScreen(r.id, nav, back)
                     Route.Office -> OfficeScreen(back)
                 }
+                UpdateDialog()
             }
         }
     }

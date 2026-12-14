@@ -336,6 +336,7 @@ fun OfficeScreen(back: () -> Unit) {
             Field("حساب التواصل (انستغرام / فيسبوك)", o.social) { o = o.copy(social = it) }
             Field("المدينة", o.city) { o = o.copy(city = it) }
             Button(onClick = { o.save(ctx); Toast.makeText(ctx, "تم الحفظ", Toast.LENGTH_SHORT).show(); back() }, Modifier.fillMaxWidth().height(54.dp)) { Text("حفظ") }
+            Text("إصدار التطبيق ${com.afaq.studio.BuildConfig.VERSION_NAME}", color = androidx.compose.ui.graphics.Color.Gray, modifier = Modifier.fillMaxWidth())
         }
     }
 }

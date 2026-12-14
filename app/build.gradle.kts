@@ -12,8 +12,11 @@ android {
         applicationId = "com.afaq.studio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // CI passes the run number so every Pages build is a newer version.
+        val build = System.getenv("AFAQ_BUILD")?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "1.0.$build"
+        buildConfigField("String", "UPDATE_URL", "\"https://engibrahim527.github.io/Afaaq-/update/version.json\"")
     }
 
     signingConfigs {
@@ -33,6 +36,8 @@ android {
         }
     }
 
+    buildFeatures { buildConfig = true; compose = true }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -46,7 +51,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    // (buildFeatures declared above)
     androidResources { noCompress += listOf("js", "glb") }
     testOptions {
         unitTests.isIncludeAndroidResources = true
