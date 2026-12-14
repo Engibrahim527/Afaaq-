@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,7 +20,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
 
       # Optional: a release key stored as repository secrets (see README).
@@ -38,3 +40,12 @@ jobs:
           path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/apk/debug/*.apk
+
+      - name: Publish APK as a release
+        if: github.event_name != 'pull_request'
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk AfaqStudio.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest AfaqStudio.apk --title "استوديو آفاق العمارة - آخر نسخة" --notes "بناء تلقائي من ${GITHUB_SHA::7}" --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
