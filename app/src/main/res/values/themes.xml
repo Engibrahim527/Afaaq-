@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.Afaq" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#0B5D52</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+    <style name="Theme.Afaq.Fullscreen" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

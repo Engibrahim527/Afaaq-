@@ -1,0 +1,2 @@
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
+-keep class com.afaq.studio.tour.TourBridge { *; }
