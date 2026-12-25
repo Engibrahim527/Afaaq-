@@ -6,32 +6,54 @@ import { floorBBox, len, wallOpenings, slabHoles, stairInfo, guessKind } from '.
 
 const SLAB = 0.2;
 
+// PBR material with a procedural texture set; UVs are in metres (worldUV), so repeat comes from the set.
+function pbr(set, o = {}) { return new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, ...o }); }
+
 function materials(model) {
   const std = o => new THREE.MeshStandardMaterial(o);
-  const tiles = tex.tiles(); tiles.repeat.set(1 / 1.2, 1 / 1.2);
-  const facadeMap = tex.facade();
   return {
-    interior: std({ map: tex.plaster(), roughness: 0.92, color: 0xffffff }),
-    exterior: std({ map: facadeMap, color: new THREE.Color(model.facade?.main || '#ECE3D3'), roughness: 0.85 }),
-    accent: std({ color: new THREE.Color(model.facade?.accent || '#3A3F44'), roughness: 0.6 }),
-    floor: std({ map: tiles, roughness: 0.35, metalness: 0.0 }),
-    ceiling: std({ color: 0xf7f5f0, roughness: 0.95 }),
-    stone: std({ map: tex.pavers(), roughness: 0.9, color: 0xdddddd }),
-    frame: std({ color: 0x2d3033, roughness: 0.35, metalness: 0.6 }),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0xa9c7d6, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.28, envMapIntensity: 1.5, side: THREE.DoubleSide, depthWrite: false }),
-    door: std({ map: tex.wood(), roughness: 0.55 }),
-    mainDoor: std({ color: 0x3b2a1e, roughness: 0.4, metalness: 0.3 }),
-    stair: std({ map: tex.marble(), roughness: 0.25 }),
-    rail: std({ color: 0x1d1f22, roughness: 0.3, metalness: 0.8 }),
-    roof: std({ color: 0xd7d2c8, roughness: 0.95 }),
-    grass: std({ map: (() => { const t = tex.grass(); t.repeat.set(30, 30); return t; })(), roughness: 1 }),
-    garden: std({ map: tex.grass(), roughness: 1 }),
-    asphalt: std({ map: (() => { const t = tex.asphalt(); t.repeat.set(10, 2); return t; })(), roughness: 0.9 }),
-    pavers: std({ map: (() => { const t = tex.pavers(); t.repeat.set(5, 10); return t; })(), roughness: 0.85 }),
-    brick: std({ map: (() => { const t = tex.brick(); t.repeat.set(4, 1); return t; })(), roughness: 0.9 }),
+    interior: pbr(tex.plaster(), { roughness: 0.9, normalScale: new THREE.Vector2(0.6, 0.6) }),
+    exterior: pbr(tex.facade(), { color: new THREE.Color(model.facade?.main || '#ECE3D3'), roughness: 0.78 }),
+    accent: std({ color: new THREE.Color(model.facade?.accent || '#3A3F44'), roughness: 0.42, metalness: 0.35 }),
+    floor: pbr(tex.tiles(), { roughness: 0.16, metalness: 0.0, envMapIntensity: 1.1 }),
+    skirt: std({ color: 0xcdc6b8, roughness: 0.3 }),
+    ceiling: pbr(tex.plaster(), { color: 0xfbfaf7, roughness: 0.95, normalScale: new THREE.Vector2(0.3, 0.3) }),
+    stone: pbr(tex.concrete(), { roughness: 0.85 }),
+    frame: std({ color: 0x2b2e31, roughness: 0.3, metalness: 0.7 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xa8c2c4, roughness: 0.0, metalness: 0.0, transparent: true, opacity: 0.2, envMapIntensity: 2.2, specularIntensity: 1, side: THREE.DoubleSide, depthWrite: false }),
+    door: pbr(tex.wood(), { roughness: 0.45 }),
+    mainDoor: pbr(tex.wood(), { color: 0x6a4a32, roughness: 0.35, metalness: 0.1 }),
+    stair: pbr(tex.marble(), { roughness: 0.14 }),
+    rail: std({ color: 0x1d1f22, roughness: 0.25, metalness: 0.85 }),
+    roof: pbr(tex.concrete(), { roughness: 0.95 }),
+    grass: pbr(tex.grass(), { roughness: 1 }),
+    garden: pbr(tex.grass(), { roughness: 1 }),
+    asphalt: pbr(tex.asphalt(), { roughness: 0.92 }),
+    pavers: pbr(tex.pavers(), { roughness: 0.82 }),
+    brick: pbr(tex.brick(), { roughness: 0.88 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1d6, emissiveIntensity: 0 }),
-    line: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    line: new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }),
+    curtain: pbr(tex.fabric('#ece6da'), { roughness: 1, side: THREE.DoubleSide, transparent: true, opacity: 0.93 }),
   };
+}
+
+// Box-projected UVs in metres, from the mesh's placement in plan space, so textures never stretch
+// and joints line up across neighbouring wall pieces.
+const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _nm = new THREE.Matrix3();
+export function worldUV(mesh) {
+  mesh.updateMatrix();
+  const geo = mesh.geometry, pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv;
+  if (!uv || !nor) return mesh;
+  _nm.getNormalMatrix(mesh.matrix);
+  for (let i = 0; i < pos.count; i++) {
+    _v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrix);
+    _n.fromBufferAttribute(nor, i).applyMatrix3(_nm);
+    const ax = Math.abs(_n.x), ay = Math.abs(_n.y), az = Math.abs(_n.z);
+    if (ay >= ax && ay >= az) uv.setXY(i, _v.x, _v.z);
+    else if (ax >= az) uv.setXY(i, _v.z, _v.y);
+    else uv.setXY(i, _v.x, _v.y);
+  }
+  uv.needsUpdate = true; return mesh;
 }
 
 function rectShape(bb, holes) {
@@ -55,7 +77,7 @@ function slab(shape, depth, mat, y) {
 }
 
 /** A box spanning [a,b] along wall w, from y0 to y1 above the floor. */
-function piece(group, w, a, b, y0, y1, t, mats, elev) {
+function piece(group, w, a, b, y0, y1, t, mats, elev, skirt = null) {
   const L = len(w); if (b - a < 0.005 || y1 - y0 < 0.005) return null;
   const ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L;
   const ext0 = a <= 0.001 ? t / 2 : 0, ext1 = b >= L - 0.001 ? t / 2 : 0;
@@ -63,11 +85,41 @@ function piece(group, w, a, b, y0, y1, t, mats, elev) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(bb - aa, y1 - y0, t), mats);
   m.position.set(w.x1 + ux * mid, elev + (y0 + y1) / 2, w.y1 + uy * mid);
   m.rotation.y = -Math.atan2(uy, ux);
-  m.castShadow = true; m.receiveShadow = true; group.add(m); return m;
+  m.castShadow = true; m.receiveShadow = true; worldUV(m); group.add(m);
+  if (skirt && y0 < 0.001 && y1 > 0.2) { // 10 cm skirting board on both faces
+    const k = new THREE.Mesh(new THREE.BoxGeometry(bb - aa, 0.1, t + 0.024), skirt);
+    k.position.set(m.position.x, elev + 0.05, m.position.z); k.rotation.y = m.rotation.y; k.receiveShadow = true; group.add(k);
+  }
+  return m;
+}
+
+// Soft contact shadows where walls meet floors and ceilings (baked-AO look, cheap enough for any phone).
+let _aoTex = null;
+function aoMaterial(opacity) {
+  if (!_aoTex) {
+    const c = document.createElement('canvas'); c.width = 4; c.height = 128; const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, 128);
+    for (let i = 0; i <= 10; i++) { const t = i / 10; const a = Math.pow(1 - t, 2.2); gr.addColorStop(t, `rgb(${a * 255},${a * 255},${a * 255})`); }
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
+    _aoTex = new THREE.CanvasTexture(c);
+  }
+  return new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: _aoTex, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+}
+function aoStrip(group, w, a, b, side, y, width, mat, ceiling, off) {
+  const L = len(w); if (b - a < 0.05) return;
+  const ux = (w.x2 - w.x1) / L, uy = (w.y2 - w.y1) / L, th = Math.atan2(uy, ux);
+  const nx = -uy, ny = ux, mid = (a + b) / 2, d = side * (off + width / 2);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, width), mat);
+  m.rotation.order = 'YXZ';
+  m.rotation.y = -th + ((side > 0) !== ceiling ? 0 : Math.PI);
+  m.rotation.x = ceiling ? Math.PI / 2 : -Math.PI / 2;
+  m.position.set(w.x1 + ux * mid + nx * d, y, w.y1 + uy * mid + ny * d);
+  m.renderOrder = 1; group.add(m);
 }
 
 export function buildHouse(model, opts = {}) {
   const mat = materials(model);
+  const aoIn = aoMaterial(0.42), aoCeil = aoMaterial(0.3), aoOut = aoMaterial(0.45);
   const root = new THREE.Group();
   root.scale.z = -1; // plan y grows away from the street; mirrored so the 3D matches the drawn plan (not its mirror image)
   const floors = [];
@@ -80,13 +132,13 @@ export function buildHouse(model, opts = {}) {
   // ---------- site ----------
   const site = new THREE.Group(); root.add(site);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), mat.grass);
-  ground.rotation.x = -Math.PI / 2; ground.position.set(P.w / 2, -0.02, P.l / 2); ground.receiveShadow = true; site.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(P.w / 2, -0.02, P.l / 2); ground.receiveShadow = true; worldUV(ground); site.add(ground);
   const yard = new THREE.Mesh(new THREE.PlaneGeometry(P.w, P.l), mat.pavers);
-  yard.rotation.x = -Math.PI / 2; yard.position.set(P.w / 2, 0.005, P.l / 2); yard.receiveShadow = true; site.add(yard);
+  yard.rotation.x = -Math.PI / 2; yard.position.set(P.w / 2, 0.005, P.l / 2); yard.receiveShadow = true; worldUV(yard); site.add(yard);
   const road = new THREE.Mesh(new THREE.PlaneGeometry(80, 8), mat.asphalt);
-  road.rotation.x = -Math.PI / 2; road.position.set(P.w / 2, 0.0, -5.6); road.receiveShadow = true; site.add(road);
+  road.rotation.x = -Math.PI / 2; road.position.set(P.w / 2, 0.0, -5.6); road.receiveShadow = true; worldUV(road); site.add(road);
   const walk = new THREE.Mesh(new THREE.BoxGeometry(80, 0.15, 1.6), mat.stone);
-  walk.position.set(P.w / 2, 0.075, -0.8); walk.receiveShadow = true; site.add(walk);
+  walk.position.set(P.w / 2, 0.075, -0.8); walk.receiveShadow = true; walk.material = mat.pavers; worldUV(walk); site.add(walk);
   for (let x = -30; x < 40; x += 6) { // lane markings
     const d = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.15), mat.line); d.rotation.x = -Math.PI / 2; d.position.set(x, 0.01, -5.6); site.add(d);
   }
@@ -143,8 +195,8 @@ export function buildHouse(model, opts = {}) {
       let a = 0;
       for (const o of wallOpenings(fl, wi)) {
         const oa = Math.max(0, o.a), ob = Math.min(L, o.b);
-        piece(g, w, a, oa, 0, wallH, w.t, mats, fl.elev);
-        piece(g, w, oa, ob, 0, o.sill, w.t, mats, fl.elev);
+        piece(g, w, a, oa, 0, wallH, w.t, mats, fl.elev, mat.skirt);
+        piece(g, w, oa, ob, 0, o.sill, w.t, mats, fl.elev, mat.skirt);
         piece(g, w, oa, ob, o.sill + o.h, wallH, w.t, mats, fl.elev);
         a = ob;
         // frames, glass and doors
@@ -156,6 +208,18 @@ export function buildHouse(model, opts = {}) {
           fr(ow, 0.06, 0, o.sill + 0.03); fr(ow, 0.06, 0, o.sill + o.h - 0.03); fr(0.06, o.h, -ow / 2 + 0.03, o.sill + o.h / 2); fr(0.06, o.h, ow / 2 - 0.03, o.sill + o.h / 2);
           if (ow > 1.2) fr(0.05, o.h, 0, o.sill + o.h / 2);
           const gl = new THREE.Mesh(new THREE.PlaneGeometry(ow - 0.08, o.h - 0.08), mat.glass); gl.position.set(0, o.sill + o.h / 2, 0); og.add(gl);
+          if (onEdge && ow >= 0.9 && o.h >= 1.0) { // sheer curtains + rod on the inside
+            const dz = (outPlus ? -1 : 1) * (w.t / 2 + 0.12), topY = Math.min(o.sill + o.h + 0.25, wallH - 0.05);
+            const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, ow + 0.5, 8), mat.rail);
+            rod.rotation.z = Math.PI / 2; rod.position.set(0, topY, dz); og.add(rod);
+            const ch = topY - 0.02 - (opts.floorGap ?? 0.02), pw = Math.min(0.75, ow * 0.32);
+            for (const sgn of [-1, 1]) {
+              const geo = new THREE.PlaneGeometry(pw, ch, 18, 1); const pa = geo.attributes.position;
+              for (let i = 0; i < pa.count; i++) pa.setZ(i, Math.sin(pa.getX(i) / pw * Math.PI * 7) * 0.035);
+              geo.computeVertexNormals();
+              const c = new THREE.Mesh(geo, mat.curtain); c.position.set(sgn * (ow / 2 + 0.25 - pw / 2), topY - 0.02 - ch / 2, dz); c.castShadow = true; og.add(c);
+            }
+          }
           if (onEdge) { // modern accent frame on the facade
             const dz = (outPlus ? 1 : -1) * (w.t / 2 + 0.05);
             const af = (fw, fh, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.1), mat.accent); m.position.set(x, y, dz); m.castShadow = true; og.add(m); };
@@ -175,7 +239,20 @@ export function buildHouse(model, opts = {}) {
           }
         }
       }
-      piece(g, w, a, L, 0, wallH, w.t, mats, fl.elev);
+      piece(g, w, a, L, 0, wallH, w.t, mats, fl.elev, mat.skirt);
+      // contact shadows on each interior face (and on the yard along the outside of the ground floor)
+      const doors = wallOpenings(fl, wi).filter(o => o.sill < 0.05);
+      for (const side of [1, -1]) {
+        const outward = onEdge && ((side > 0) === outPlus);
+        if (outward) {
+          if (fi === 0) { let a0 = 0; for (const o of doors) { aoStrip(g, w, a0, Math.max(a0, o.a), side, 0.012, 0.7, aoOut, false, w.t / 2 + 0.125); a0 = o.b; } aoStrip(g, w, a0, L, side, 0.012, 0.7, aoOut, false, w.t / 2 + 0.125); }
+          continue;
+        }
+        let a0 = 0;
+        for (const o of doors) { aoStrip(g, w, a0, Math.max(a0, o.a), side, fl.elev + 0.007, 0.45, aoIn, false, w.t / 2 + 0.012); a0 = o.b; }
+        aoStrip(g, w, a0, L, side, fl.elev + 0.007, 0.45, aoIn, false, w.t / 2 + 0.012);
+        aoStrip(g, w, 0, L, side, fl.elev + wallH - 0.004, 0.4, aoCeil, true, w.t / 2);
+      }
     });
 
     // stairs

@@ -3,24 +3,25 @@ import * as THREE from 'three';
 import { tex } from './textures.js';
 
 const M = {};
+const P = s => ({ map: s.map, normalMap: s.normalMap });
 function mats() {
   if (M.ready) return M;
   const std = (o) => new THREE.MeshStandardMaterial(o);
   Object.assign(M, {
     ready: true,
-    sofa: std({ map: tex.fabric('#8d8577'), roughness: 0.95 }),
-    sofa2: std({ map: tex.fabric('#2f4f56'), roughness: 0.95 }),
-    cushion: std({ map: tex.fabric('#d8c9a8'), roughness: 0.9 }),
-    wood: std({ map: tex.wood(), roughness: 0.6 }),
+    sofa: std({ ...P(tex.fabric('#8d8577')), roughness: 0.95 }),
+    sofa2: std({ ...P(tex.fabric('#2f4f56')), roughness: 0.95 }),
+    cushion: std({ ...P(tex.fabric('#d8c9a8')), roughness: 0.9 }),
+    wood: std({ ...P(tex.wood()), roughness: 0.6 }),
     dark: std({ color: 0x2b2b2d, roughness: 0.4, metalness: 0.3 }),
     white: std({ color: 0xf4f4f2, roughness: 0.35 }),
     ceramic: std({ color: 0xffffff, roughness: 0.15 }),
     steel: std({ color: 0xc9ccd0, roughness: 0.25, metalness: 0.9 }),
-    counter: std({ map: tex.marble(), roughness: 0.2 }),
+    counter: std({ ...P(tex.marble()), roughness: 0.2 }),
     cabinet: std({ color: 0xe9e4da, roughness: 0.5 }),
-    bed: std({ map: tex.fabric('#f2efe8'), roughness: 0.95 }),
-    blanket: std({ map: tex.fabric('#6f8f8a'), roughness: 0.95 }),
-    rug: std({ map: tex.fabric('#9b7b62'), roughness: 1 }),
+    bed: std({ ...P(tex.fabric('#f2efe8')), roughness: 0.95 }),
+    blanket: std({ ...P(tex.fabric('#6f8f8a')), roughness: 0.95 }),
+    rug: std({ ...P(tex.fabric('#9b7b62')), roughness: 1 }),
     screen: std({ color: 0x050607, roughness: 0.1, metalness: 0.5 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x99bbcc, roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.35 }),
     leaf: std({ color: 0x3f7a35, roughness: 0.9 }),

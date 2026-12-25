@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { Sky } from '../lib/Sky.js';
+import { RoomEnvironment } from '../lib/RoomEnvironment.js';
+import { EffectComposer } from '../lib/postprocessing/EffectComposer.js';
+import { RenderPass } from '../lib/postprocessing/RenderPass.js';
+import { GTAOPass } from '../lib/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from '../lib/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '../lib/postprocessing/OutputPass.js';
 import { buildHouse } from './builder.js';
 import { demoModel, emptyModel, groundAt, collisionSegments, pushOut, floorBBox, guessKind } from './model.js';
 import { setAniso, label } from './textures.js';
@@ -37,17 +43,49 @@ let model = loadModel();
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false; // the sun is static: redraw shadows only when something changes
+const shadowsDirty = () => (renderer.shadowMap.needsUpdate = true);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
-let quality = 0.75;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.08, 400);
+
+// quality presets: pixel ratio, ambient occlusion, shadow resolution
+const PRESETS = {
+  1: { name: 'عالية', pr: 2, ao: true, shadow: 4096 },
+  0.75: { name: 'متوسطة', pr: 1.5, ao: true, shadow: 2048 },
+  0.5: { name: 'سريعة', pr: 1, ao: false, shadow: 1024 },
+};
+let quality = +(localStorage.getItem('afaq_quality') || 0.75);
+if (!PRESETS[quality]) quality = 0.75;
+const preset = () => PRESETS[quality];
+
+// post-processing: ambient occlusion (soft contact shadows in corners) + bloom for lamps at night
+const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
+const composer = new EffectComposer(renderer, rt);
+composer.addPass(new RenderPass(scene, camera));
+const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+gtao.blendIntensity = 1;
+gtao.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1, thickness: 2, scale: 1.6, samples: 12, distanceFallOff: 1 });
+gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1, rings: 2, samples: 12 });
+composer.addPass(gtao);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.6, 0.9);
+bloom.enabled = false; composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
 function resize() {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * quality);
-  renderer.setSize(innerWidth, innerHeight, false);
+  const pr = Math.min(window.devicePixelRatio, preset().pr);
+  renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false);
+  composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 500);
+function applyQuality() {
+  gtao.enabled = preset().ao;
+  const ms = preset().shadow;
+  if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  resize(); shadowsDirty();
+}
 addEventListener('resize', resize);
 
 const sky = new Sky(); sky.scale.setScalar(450); scene.add(sky);
@@ -55,12 +93,20 @@ const su = sky.material.uniforms;
 su.turbidity.value = 6; su.rayleigh.value = 1.6; su.mieCoefficient.value = 0.005; su.mieDirectionalG.value = 0.8;
 const hemi = new THREE.HemisphereLight(0xdfefff, 0x7a6a55, 0.8); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 3);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.025;
 const sc = sun.shadow.camera; sc.left = -18; sc.right = 18; sc.top = 18; sc.bottom = -18; sc.near = 1; sc.far = 120;
 scene.add(sun); scene.add(sun.target);
 const pmrem = new THREE.PMREMGenerator(renderer);
-let envRT = null;
+const skyEnvCache = new Map();          // sky reflections per (hour, facing), so moving the slider never stutters
+const roomEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; // soft indoor light bounce
+let skyEnv = null;
+// a fixed pool of room lights: lights are never added or removed, so shaders never recompile mid-walk
+const POOL = 6;
 const lampLights = [];
+for (let i = 0; i < POOL; i++) {
+  const p = new THREE.PointLight(0xfff1dc, 0, 7.5, 1.6); p.castShadow = false; scene.add(p); lampLights.push(p);
+}
+const light = { day: 1, night: false, inside: 0, exposure: 0.9, envOut: 0.6, hemi: 0.6 };
 
 let house = null;
 function rebuild() {
@@ -72,7 +118,8 @@ function rebuild() {
   sun.target.position.copy(center);
   house.labels.visible = mode === 'orbit';
   house.root.traverse(o => { if (o.userData.furn) o.visible = furnOn; });
-  applyHour(); buildRooms(); drawMiniBase();
+  applyHour(); buildRooms(); drawMiniBase(); shadowsDirty();
+  renderer.compile(scene, camera); // compile every shader now, not on the first look around
   $('loading').style.opacity = 0; setTimeout(() => $('loading').classList.add('hidden'), 500);
 }
 
@@ -92,39 +139,85 @@ function applyHour() {
   sun.color.setRGB(1, 1 - 0.25 * warm, 1 - 0.5 * warm);
   hemi.intensity = 0.12 + 0.5 * day;
   hemi.color.setRGB(0.55 + 0.45 * day, 0.6 + 0.4 * day, 0.8 + 0.2 * day);
-  renderer.toneMappingExposure = 0.6 + 0.25 * day;
+  light.day = day; light.hemi = 0.12 + 0.5 * day; light.exposure = 0.62 + 0.26 * day;
   sky.visible = true;
   scene.background = day < 0.05 ? new THREE.Color(0x0a1020) : null;
-  // environment reflections from the sky
-  const envScene = new THREE.Scene(); const s2 = new Sky(); s2.scale.setScalar(450); envScene.add(s2);
-  Object.keys(su).forEach(k => { if (s2.material.uniforms[k]) s2.material.uniforms[k].value = su[k].value.clone ? su[k].value.clone() : su[k].value; });
-  if (day < 0.05) envScene.background = new THREE.Color(0x0a1020);
-  envRT?.dispose(); envRT = pmrem.fromScene(envScene, 0.04); scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.2 + 0.55 * day;
-  // interior lamps at dusk / night
-  const night = lampsOn && (hour < 6.8 || hour > 17.2);
-  lampLights.forEach(l => scene.remove(l)); lampLights.length = 0;
-  if (house) {
-    house.lampMat.emissiveIntensity = night ? 2.5 : 0;
-    if (night) {
-      const f = currentFloorIndex();
-      house.lamps.filter(l => mode === 'orbit' || l.floor === f).slice(0, 8).forEach(l => {
-        const p = new THREE.PointLight(0xffe2b8, 6, 7, 1.6); p.position.set(l.x, l.y, -l.z); scene.add(p); lampLights.push(p);
-      });
-    }
+  // sky reflections, cached per half hour
+  const key = `${Math.round(hour * 2) / 2}|${facing}`;
+  skyEnv = skyEnvCache.get(key);
+  if (!skyEnv) {
+    const envScene = new THREE.Scene(); const s2 = new Sky(); s2.scale.setScalar(450); envScene.add(s2);
+    Object.keys(su).forEach(k => { if (s2.material.uniforms[k]) s2.material.uniforms[k].value = su[k].value.clone ? su[k].value.clone() : su[k].value; });
+    if (day < 0.05) envScene.background = new THREE.Color(0x0a1020);
+    skyEnv = pmrem.fromScene(envScene, 0.04).texture;
+    if (skyEnvCache.size > 8) { const [k0, t0] = skyEnvCache.entries().next().value; t0.dispose(); skyEnvCache.delete(k0); }
+    skyEnvCache.set(key, skyEnv);
   }
+  light.envOut = 0.2 + 0.55 * day;
+  light.night = lampsOn && (hour < 6.8 || hour > 17.2);
+  if (house) house.lampMat.emissiveIntensity = light.night ? 3 : 0;
+  bloom.enabled = light.night;
+  assignLamps(true);
+  shadowsDirty();
   $('hourVal').textContent = `${Math.floor(hour)}:${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`;
+}
+
+// room lights follow the camera: the nearest lamps on this floor light the rooms you are in.
+// By day they are a faint warm fill (the light bouncing off floors and walls), at night the real lamps.
+let lampTimer = 0;
+function assignLamps(force) {
+  if (!house) return;
+  const f = currentFloorIndex();
+  const cand = house.lamps.filter(l => mode !== 'walk' || l.floor === f)
+    .map(l => ({ l, d: (l.x - camera.position.x) ** 2 + (l.y - camera.position.y) ** 2 + (-l.z - camera.position.z) ** 2 }))
+    .sort((a, b) => a.d - b.d);
+  const inten = light.night ? 7 : (light.day > 0.2 ? 2.4 * light.day : 0);
+  lampLights.forEach((p, i) => {
+    const c = cand[i];
+    if (!c || inten === 0 || (!light.night && mode !== 'walk')) { p.intensity = 0; return; }
+    p.position.set(c.l.x, light.night ? c.l.y : c.l.y - 1.6, -c.l.z);
+    p.color.setHex(light.night ? 0xffd9a8 : 0xfff3e6);
+    p.intensity = inten;
+  });
+  if (force) lampTimer = 0;
+}
+
+// eye adaptation: exposure and indoor bounce light ease in as you step inside, out as you step out
+function insideNow() {
+  if (mode !== 'walk' || !model.floors.length) return 0;
+  const fl = model.floors[currentFloorIndex()]; const bb = floorBBox(fl);
+  if (!bb) return 0;
+  const inBox = player.x > bb.x1 + 0.1 && player.x < bb.x2 - 0.1 && player.y > bb.y1 + 0.1 && player.y < bb.y2 - 0.1;
+  return inBox && player.feet > -0.2 ? 1 : 0;
+}
+function stepLight(dt) {
+  const k = 1 - Math.exp(-dt * 2.5);
+  light.inside += (insideNow() - light.inside) * k;
+  const ins = light.inside;
+  scene.environment = ins > 0.5 ? roomEnv : skyEnv;
+  scene.environmentIntensity = ins > 0.5 ? (0.07 + 0.16 * light.day) * Math.min(1, (ins - 0.5) * 2 + 0.3) : light.envOut;
+  hemi.intensity = light.hemi * (1 - 0.75 * ins);
+  const target = light.exposure * (1 + 0.22 * ins * light.day);
+  renderer.toneMappingExposure += (target - renderer.toneMappingExposure) * k;
+  lampTimer -= dt; if (lampTimer <= 0) { assignLamps(); lampTimer = 0.25; }
 }
 
 // ---------- modes & controls ----------
 let mode = 'walk';
 const center = new THREE.Vector3(5, 3, 12);
-const player = { x: 5, y: -3, feet: 0, yaw: 0, pitch: -0.05 };
-const orbit = { theta: 0.6, phi: 1.15, r: 28 };
+const player = { x: 5, y: -3, feet: 0, yaw: 0, pitch: -0.05, tYaw: 0, tPitch: -0.05, vx: 0, vy: 0, bob: 0 };
+const orbit = { theta: 0.6, phi: 1.15, r: 28 };          // where the orbit camera is heading (input)
+const cam = { theta: 0.6, phi: 1.15, r: 28 };            // where it is (eased toward orbit)
+const orbitVel = { theta: 0, phi: 0 };                   // fling inertia after the finger lifts
 let lastFeetFloor = -1;
 
 function setMode(m) {
   if (m === 'edit') { openEditor(); return; }
+  if (m === 'orbit' && mode === 'walk') { // fly out from where you stand instead of jumping
+    const v = camera.position.clone().sub(center);
+    cam.r = Math.max(4, v.length()); cam.phi = Math.acos(THREE.MathUtils.clamp(v.y / cam.r, -1, 1)); cam.theta = Math.atan2(v.x, v.z);
+    orbit.theta = cam.theta; orbit.phi = THREE.MathUtils.clamp(Math.min(cam.phi, 1.2), 0.15, 1.52); orbit.r = Math.max(cam.r, 28);
+  }
   mode = m;
   document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   $('joy').classList.toggle('hidden', m !== 'walk');
@@ -155,45 +248,74 @@ function joyMove(e) {
 }
 // look / orbit drag + pinch
 const touches = new Map(); let pinch0 = 0;
-canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); closePanels(); if (touches.size === 2) pinch0 = pinchDist(); });
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() }); orbitVel.theta = orbitVel.phi = 0; closePanels(); if (touches.size === 2) pinch0 = pinchDist(); });
 canvas.addEventListener('pointermove', e => {
   const t = touches.get(e.pointerId); if (!t) return;
   const dx = e.clientX - t.x, dy = e.clientY - t.y; t.x = e.clientX; t.y = e.clientY;
   if (touches.size === 2) { const d = pinchDist(); if (mode === 'orbit' && pinch0) orbit.r = THREE.MathUtils.clamp(orbit.r * pinch0 / d, 6, 80); pinch0 = d; return; }
   if (auto) return;
-  if (mode === 'walk') { player.yaw -= dx * 0.005; player.pitch = THREE.MathUtils.clamp(player.pitch - dy * 0.004, -1.2, 1.2); }
-  else { orbit.theta -= dx * 0.006; orbit.phi = THREE.MathUtils.clamp(orbit.phi - dy * 0.005, 0.15, 1.52); }
+  const now = performance.now(), et = Math.max(0.008, (now - (t.t || now)) / 1000); t.t = now;
+  if (mode === 'walk') { player.tYaw -= dx * 0.0045; player.tPitch = THREE.MathUtils.clamp(player.tPitch - dy * 0.0038, -1.2, 1.2); }
+  else {
+    orbit.theta -= dx * 0.006; orbit.phi = THREE.MathUtils.clamp(orbit.phi - dy * 0.005, 0.15, 1.52);
+    orbitVel.theta = orbitVel.theta * 0.6 + (-dx * 0.006 / et) * 0.4; orbitVel.phi = orbitVel.phi * 0.6 + (-dy * 0.005 / et) * 0.4;
+  }
 });
-const up = e => { touches.delete(e.pointerId); pinch0 = touches.size === 2 ? pinchDist() : 0; };
+const up = e => { if (performance.now() - (touches.get(e.pointerId)?.t || 0) > 80) orbitVel.theta = orbitVel.phi = 0; touches.delete(e.pointerId); pinch0 = touches.size === 2 ? pinchDist() : 0; };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 canvas.addEventListener('wheel', e => { orbit.r = THREE.MathUtils.clamp(orbit.r * (1 + e.deltaY * 0.001), 6, 80); }, { passive: true });
 function pinchDist() { const p = [...touches.values()]; return p.length < 2 ? 0 : Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); }
 const keys = {}; addEventListener('keydown', e => (keys[e.key] = true)); addEventListener('keyup', e => (keys[e.key] = false));
 
+const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
 function stepWalk(dt) {
   let f = -joy.y, s = joy.x;
   if (keys.ArrowUp || keys.w) f = 1; if (keys.ArrowDown || keys.s) f = -1;
-  if (keys.ArrowLeft || keys.a) player.yaw += dt * 1.6; if (keys.ArrowRight || keys.d) player.yaw -= dt * 1.6;
-  const sp = 1.7 * dt;
-  if (Math.abs(f) > 0.05 || Math.abs(s) > 0.05) {
-    // yaw 0 looks toward world -z, which is plan +y (from the street into the house); world z = -plan y.
-    const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
-    const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
-    const p = { x: player.x + (fx * f + rx * s) * sp, y: player.y - (fz * f + rz * s) * sp };
+  if (keys.ArrowLeft || keys.a) player.tYaw += dt * 1.6; if (keys.ArrowRight || keys.d) player.tYaw -= dt * 1.6;
+  // joystick response curve: fine control near the centre, full walking pace at the edge
+  const mag = Math.min(1, Math.hypot(f, s)), curve = mag < 0.08 ? 0 : Math.pow((mag - 0.08) / 0.92, 1.4);
+  if (mag > 0) { f *= curve / mag; s *= curve / mag; }
+  // look eases toward the finger, so turning never jerks
+  player.yaw += (player.tYaw - player.yaw) * ease(dt, 14);
+  player.pitch += (player.tPitch - player.pitch) * ease(dt, 14);
+  // yaw 0 looks toward world -z, which is plan +y (from the street into the house); world z = -plan y.
+  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+  const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
+  const SPEED = 1.45; // m/s, a calm walk
+  const wx = (fx * f + rx * s) * SPEED, wy = -(fz * f + rz * s) * SPEED;
+  const acc = (Math.abs(f) + Math.abs(s)) > 0.01 ? 6 : 9; // gentle start, slightly quicker stop
+  player.vx += (wx - player.vx) * ease(dt, acc); player.vy += (wy - player.vy) * ease(dt, acc);
+  const sp = Math.hypot(player.vx, player.vy);
+  if (sp > 0.005) {
+    const p = { x: player.x + player.vx * dt, y: player.y + player.vy * dt };
     pushOut(p, collisionSegments(model, player.feet), 0.22);
     const g = groundAt(model, p.x, p.y, player.feet);
-    if (g >= player.feet - 0.5) { player.x = p.x; player.y = p.y; player.target = g; }
-  }
+    if (g >= player.feet - 0.5) {
+      // slide along walls: keep only the velocity that actually happened
+      player.vx = (p.x - player.x) / dt; player.vy = (p.y - player.y) / dt;
+      player.x = p.x; player.y = p.y; player.target = g;
+    } else { player.vx = player.vy = 0; }
+  } else { player.vx = player.vy = 0; }
   const tgt = player.target ?? groundAt(model, player.x, player.y, player.feet);
-  player.feet += (tgt - player.feet) * Math.min(1, dt * 10);
-  camera.position.set(player.x, player.feet + 1.6, -player.y);
+  player.feet += (tgt - player.feet) * ease(dt, 9);
+  // subtle head bob while walking
+  const walkK = Math.min(1, sp / SPEED);
+  player.bob += dt * sp * 4.2;
+  const bobY = Math.sin(player.bob * 2) * 0.014 * walkK, bobX = Math.cos(player.bob) * 0.008 * walkK;
+  camera.position.set(player.x + rx * bobX, player.feet + 1.6 + bobY, -player.y + rz * bobX);
   camera.rotation.set(0, 0, 0); camera.rotateY(player.yaw); camera.rotateX(player.pitch);
   const fi = currentFloorIndex();
   const outside = player.feet < 0.3;
-  if (fi !== lastFeetFloor || outside !== player._out) { lastFeetFloor = fi; player._out = outside; $('floorTag').textContent = player.feet < 0.3 ? 'خارج البيت' : model.floors[fi].name; drawMiniBase(); if (hour < 6.8 || hour > 17.2) applyHour(); }
+  if (fi !== lastFeetFloor || outside !== player._out) { lastFeetFloor = fi; player._out = outside; $('floorTag').textContent = player.feet < 0.3 ? 'خارج البيت' : model.floors[fi].name; drawMiniBase(); assignLamps(true); }
 }
-function stepOrbit() {
-  camera.position.set(center.x + orbit.r * Math.sin(orbit.phi) * Math.sin(orbit.theta), center.y + orbit.r * Math.cos(orbit.phi), center.z + orbit.r * Math.sin(orbit.phi) * Math.cos(orbit.theta));
+function stepOrbit(dt) {
+  if (!touches.size && !auto) { // fling inertia
+    orbit.theta += orbitVel.theta * dt; orbit.phi = THREE.MathUtils.clamp(orbit.phi + orbitVel.phi * dt, 0.15, 1.52);
+    const d = Math.exp(-dt * 4); orbitVel.theta *= d; orbitVel.phi *= d;
+  }
+  const k = ease(dt, auto ? 3 : 7);
+  cam.theta += (orbit.theta - cam.theta) * k; cam.phi += (orbit.phi - cam.phi) * k; cam.r += (orbit.r - cam.r) * k;
+  camera.position.set(center.x + cam.r * Math.sin(cam.phi) * Math.sin(cam.theta), center.y + cam.r * Math.cos(cam.phi), center.z + cam.r * Math.sin(cam.phi) * Math.cos(cam.theta));
   camera.lookAt(center);
 }
 
@@ -207,6 +329,7 @@ function syncChips() {
   house.floors.forEach((f, i) => (f.group.visible = !(upperHidden && i === n - 1 && n > 1)));
   house.labels.visible = mode === 'orbit' && (roofHidden || upperHidden);
   house.labels.children.forEach(s => (s.visible = !(upperHidden && s.userData.floor === n - 1 && n > 1)));
+  shadowsDirty();
 }
 $('bRoof').onclick = () => { roofHidden = !roofHidden; syncChips(); };
 $('bUpper').onclick = () => { upperHidden = !upperHidden; syncChips(); };
@@ -221,26 +344,88 @@ $('bBack').onclick = () => { if (bridge) bridge.close(); else history.back(); };
 $('hour').oninput = e => { hour = +e.target.value; applyHour(); };
 $('facing').onchange = e => { facing = +e.target.value; model.facing = facing; saveModel(model); applyHour(); };
 $('lampsOn').onchange = e => { lampsOn = e.target.checked; applyHour(); };
-$('furnOn').onchange = e => { furnOn = e.target.checked; house.root.traverse(o => { if (o.userData.furn) o.visible = furnOn; }); };
-$('quality').onchange = e => { quality = +e.target.value; resize(); };
+$('furnOn').onchange = e => { furnOn = e.target.checked; house.root.traverse(o => { if (o.userData.furn) o.visible = furnOn; }); shadowsDirty(); };
+$('quality').onchange = e => { quality = +e.target.value; localStorage.setItem('afaq_quality', quality); applyQuality(); };
 
-function teleport(x, y, feet, yaw) {
-  setMode('walk'); player.x = x; player.y = y; player.feet = feet; player.target = feet; if (yaw != null) player.yaw = yaw; closePanels();
+// a short fade hides the cut when jumping to another place
+function fadeCut(fn) {
+  const f = $('fade'); f.classList.add('on');
+  setTimeout(() => { fn(); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on'))); }, 230);
+}
+function place(x, y, feet, yaw, pitch) {
+  player.x = x; player.y = y; player.feet = feet; player.target = feet; player.vx = player.vy = 0;
+  if (yaw != null) player.yaw = player.tYaw = yaw;
+  if (pitch != null) player.pitch = player.tPitch = pitch;
+}
+function teleport(x, y, feet, yaw, pitch) {
+  closePanels();
+  fadeCut(() => { setMode('walk'); place(x, y, feet, yaw, pitch); assignLamps(true); });
 }
 function buildRooms() {
   const list = $('roomsList'); list.innerHTML = '';
   const add = (title, sub, fn) => { const b = document.createElement('button'); b.className = 'item'; b.innerHTML = `${title}<small>${sub}</small>`; b.onclick = fn; list.appendChild(b); };
   const P = model.plot;
-  add('🛣 الشارع أمام البيت', 'لقطة الواجهة', () => { teleport(P.w / 2, -6.5, 0, 0); player.pitch = 0.12; });
+  add('🛣 الشارع أمام البيت', 'لقطة الواجهة', () => teleport(P.w / 2, -6.5, 0, 0, 0.12));
   model.floors.forEach((fl, i) => fl.rooms.forEach(r => {
     const k = r.kind || guessKind(r.name);
     const feet = k === 'garage' ? 0 : fl.elev;
-    // stand a little off the furniture
-    // stand on the open side of the furniture and look at it
-    const d = { bed: 1.2, living: 1.25, guest: 1.0, kitchen: 1.5, bath: 0.55, dining: 1.4, garage: 4.5 }[k] ?? 0.2;
-    const ry = THREE.MathUtils.degToRad(r.rot || 0);
-    add(r.name, fl.name, () => { teleport(r.x + Math.sin(ry) * d, r.y + Math.cos(ry) * d, feet, Math.PI - ry); player.pitch = k === 'garage' ? -0.05 : -0.18; });
+    add(r.name, fl.name, () => { const v = roomView(fl, r, k); teleport(v.x, v.y, feet, v.yaw, v.pitch); });
   }));
+}
+// Photographer's viewpoint: stand in the room corner on the side the furniture faces, look diagonally across.
+function rayToWall(fl, x, y, dx, dy) {
+  let best = 8;
+  for (const w of fl.walls) {
+    const ex = w.x2 - w.x1, ey = w.y2 - w.y1, den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((w.x1 - x) * ey - (w.y1 - y) * ex) / den, u = ((w.x1 - x) * dy - (w.y1 - y) * dx) / den;
+    if (t > 0.05 && u >= -0.01 && u <= 1.01) best = Math.min(best, t - (w.t || 0.2) / 2);
+  }
+  return best;
+}
+function roomView(fl, r, k) {
+  const L = rayToWall(fl, r.x, r.y, -1, 0), R = rayToWall(fl, r.x, r.y, 1, 0);
+  const D = rayToWall(fl, r.x, r.y, 0, -1), U = rayToWall(fl, r.x, r.y, 0, 1);
+  const ry = THREE.MathUtils.degToRad(r.rot || 0), fx = Math.sin(ry), fy = Math.cos(ry);
+  const inset = k === 'bath' ? 0.3 : k === 'kitchen' ? 0.75 : 0.45;
+  const corners = [[r.x - L + inset, r.y - D + inset], [r.x + R - inset, r.y - D + inset], [r.x - L + inset, r.y + U - inset], [r.x + R - inset, r.y + U - inset]];
+  // prefer the corner in front of the furniture and far from it
+  let pick = corners[0], score = -1e9;
+  for (const [cx, cy] of corners) {
+    const along = (cx - r.x) * fx + (cy - r.y) * fy, dist = Math.hypot(cx - r.x, cy - r.y);
+    // living rooms: the TV sits in front of the sofa, so stand at the side; others: in front, as far as possible
+    const sc = k === 'living' ? dist - 1.5 * Math.abs(along) : along + (k === 'bed' || k === 'kitchen' ? 1.0 : 0.3) * dist;
+    if (sc > score) { score = sc; pick = [cx, cy]; }
+  }
+  const mx = (r.x - L + r.x + R) / 2, my = (r.y - D + r.y + U) / 2;
+  // small rooms read best from their own doorway, looking in
+  if (k === 'bed' || k === 'kitchen' || k === 'bath') {
+    const x1 = r.x - L, x2 = r.x + R, y1 = r.y - D, y2 = r.y + U;
+    let best = null;
+    fl.openings.forEach(o => {
+      if (o.type === 'window') return;
+      const w = fl.walls[o.w]; if (!w) return;
+      const Lw = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); if (!Lw) return;
+      const dx = w.x1 + (w.x2 - w.x1) * o.p / Lw, dy = w.y1 + (w.y2 - w.y1) * o.p / Lw;
+      const near = dx > x1 - 0.35 && dx < x2 + 0.35 && dy > y1 - 0.35 && dy < y2 + 0.35;
+      const onEdge = Math.min(Math.abs(dx - x1), Math.abs(dx - x2), Math.abs(dy - y1), Math.abs(dy - y2)) < 0.35;
+      if (!near || !onEdge) return;
+      const vx = mx - dx, vy = my - dy, vl = Math.hypot(vx, vy) || 1;
+      const back = 0.35;
+      const px = dx + vx / vl * back, py = dy + vy / vl * back;
+      const d = Math.hypot(mx - px, my - py);
+      if (!best || d > best.d) best = { x: px, y: py, d };
+    });
+    if (best) {
+      const tx = (mx * 2 + r.x) / 3 - best.x, ty = (my * 2 + r.y) / 3 - best.y;
+      return { x: best.x, y: best.y, yaw: Math.atan2(-tx, ty), pitch: k === 'bed' ? -0.14 : -0.22 };
+    }
+  }
+  const tx = (mx + r.x) / 2 - pick[0], ty = (my + r.y) / 2 - pick[1];
+  // yaw 0 looks along plan +y; positive yaw turns toward plan -x
+  const yaw = Math.atan2(-tx, ty);
+  const big = Math.max(R + L, U + D) > 7;
+  return { x: pick[0], y: pick[1], yaw, pitch: k === 'garage' || big ? -0.08 : -0.2 };
 }
 
 // ---------- minimap ----------
@@ -277,7 +462,7 @@ mm.addEventListener('pointerdown', e => {
   const x = (px - ox) / s, y = model.plot.l - (py - oy) / s;
   const fl = model.floors[currentFloorIndex()];
   const g = groundAt(model, x, y, fl.elev + 0.1);
-  player.x = x; player.y = y; player.feet = g; player.target = g; e.stopPropagation();
+  fadeCut(() => place(x, y, g)); e.stopPropagation();
 });
 
 // ---------- HUD watermark (rendered into the canvas so it is in screenshots and videos) ----------
@@ -306,7 +491,8 @@ addEventListener('resize', layoutHud);
 
 // ---------- screenshot & recording ----------
 function render() {
-  renderer.autoClear = true; renderer.render(scene, camera);
+  renderer.autoClear = true;
+  if (gtao.enabled || bloom.enabled) composer.render(); else renderer.render(scene, camera);
   if (hudOn) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(hudScene, hudCam); }
 }
 $('bShot').onclick = () => {
@@ -352,6 +538,7 @@ let auto = null;
 $('bAuto').onclick = () => {
   if (auto) return;
   setMode('orbit'); closePanels();
+  cam.theta = orbit.theta = -0.9; cam.phi = orbit.phi = 1.32; cam.r = orbit.r = 24;
   const savedHour = hour;
   auto = { t: 0, savedHour };
   hour = 16.3; applyHour();
@@ -371,7 +558,7 @@ function stepAuto(dt) {
   } else if (t < 30) { // ground floor
     if (!upperHidden) { upperHidden = true; syncChips(); }
     const k = (t - 22) / 8; orbit.theta = 0 + 3.9 + 2.0 * k; orbit.phi = 0.55; orbit.r = 20;
-    if (hour < 18.2) { hour = Math.min(18.2, hour + dt * 0.25); if (Math.round(t * 4) % 2 === 0) applyHour(); }
+    if (hour < 18.2) { const h0 = Math.round(hour * 4); hour = Math.min(18.2, hour + dt * 0.25); if (Math.round(hour * 4) !== h0) applyHour(); }
   } else if (t < 35) { // back to the facade, dusk lights on
     if (upperHidden || roofHidden) { upperHidden = roofHidden = false; syncChips(); hour = 18.3; applyHour(); }
     const k = ease((t - 30) / 5); orbit.theta = 0 + 0.5 * (1 - k); orbit.phi = 1.25; orbit.r = 26 - 4 * k;
@@ -415,11 +602,26 @@ $('importFile').onchange = async e => {
 };
 
 // ---------- loop ----------
+// if the phone cannot keep up, step quality down once per level so movement stays smooth
+const perf = { t: 0, n: 0, warm: 3, done: false };
+function watchFps(dt) {
+  if (perf.done || recorder || document.hidden) return;
+  if (perf.warm > 0) { perf.warm -= dt; return; }
+  perf.t += dt; perf.n++;
+  if (perf.t < 2.5) return;
+  const fps = perf.n / perf.t; perf.t = 0; perf.n = 0;
+  if (fps < 24 && quality > 0.5) {
+    quality = quality >= 1 ? 0.75 : 0.5; $('quality').value = String(quality); applyQuality(); perf.warm = 2;
+    ui.toast('خُفّضت الجودة تلقائياً لتكون الحركة أنعم');
+  } else if (fps >= 24) perf.done = true;
+}
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (auto) stepAuto(dt);
-  if (mode === 'walk') { stepWalk(dt); drawMini(); } else stepOrbit();
+  if (mode === 'walk') { stepWalk(dt); drawMini(); } else stepOrbit(dt);
+  stepLight(dt);
+  watchFps(dt);
   if (recorder) { const s = Math.floor((now - recStart) / 1000); $('recTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
   render();
   requestAnimationFrame(loop);
@@ -427,8 +629,9 @@ function loop(now) {
 
 // start outside, facing the house from the street
 facing = model.facing || 180; $('facing').value = String(facing);
-resize(); layoutHud(); rebuild();
-player.x = model.plot.w / 2; player.y = -6.5; player.feet = 0; player.yaw = 0; player.pitch = 0.12;
+$('quality').value = String(quality);
+applyQuality(); layoutHud(); rebuild();
+place(model.plot.w / 2, -6.5, 0, 0, 0.12);
 setMode('walk');
 requestAnimationFrame(loop);
-window.__afaq = { setMode, teleport, get model() { return model; }, player, orbit, applyHour, setHour: h => { hour = h; applyHour(); }, render, syncChips, flags: () => ({ roofHidden, upperHidden }), setFlags: (r, u) => { roofHidden = r; upperHidden = u; syncChips(); } };
+window.__afaq = { setMode, teleport, place, cam, light, gtao, composer, renderer, stepLight, setQuality: q => { quality = q; applyQuality(); }, get model() { return model; }, player, orbit, applyHour, setHour: h => { hour = h; applyHour(); }, render, syncChips, flags: () => ({ roofHidden, upperHidden }), setFlags: (r, u) => { roofHidden = r; upperHidden = u; syncChips(); } };

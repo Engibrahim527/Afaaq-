@@ -60,3 +60,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 #loading { position: fixed; inset: 0; background: var(--teal); z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; font-size: 18px; font-weight: 700; transition: opacity .5s; }
 #loading img { width: 120px; background: #fff; border-radius: 50%; padding: 14px; animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { transform: scale(1.08); } }
+#fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 40; transition: opacity .22s ease; }
+#fade.on { opacity: 1; }
