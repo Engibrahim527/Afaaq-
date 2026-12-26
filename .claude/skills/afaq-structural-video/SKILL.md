@@ -1,0 +1,70 @@
+---
+name: afaq-structural-video
+description: Produce accurate, animated structural-engineering explainer videos (reels 1080x1920, Iraqi Arabic) for مكتب آفاق العمارة — reinforced-concrete footings, columns, beams, slabs, common site mistakes (❌/✅), CAD-style animated cross-sections with dimensions and bar marks, Iraqi voiceover with word-synced captions, logo + WhatsApp CTA. Use when asked for a construction/structural video, a "مشاكل البناء" reel, a rebar/section animation, or to extend the engineering content library.
+---
+
+# afaq-structural-video
+
+Deterministic three.js scene + SVG section drawings rendered frame by frame in headless Chromium
+(Playwright, swiftshader), muxed with ffmpeg. Chosen over AI video models because those garble rebar,
+dimensions and Arabic text; here every bar, spacing and label is exact and matches the drawings.
+
+## Workflow
+
+1. **Pick the topic** from `references/content-ideas.md` (researched viral angles) or the user's request.
+   One topic = one mistake family, 45–65 s.
+2. **Fix the technical content first.** Write the member spec (sizes, cover, bars, ties, spacing) and
+   check every number against `references/aci318-detailing.md`. Values that depend on design
+   (spacing, bar sizes) are shown as *examples* and the video carries the line
+   «* القيم للتوضيح — الالتزام دائماً بالمخطط الإنشائي المعتمد». Never present a design value as a rule.
+   Use site vocabulary from `references/iraqi-glossary.md`.
+3. **Script in Iraqi dialect**: hook ≤ 3 s, numbered sections (أولاً… ثانياً…), each = wrong ❌ then
+   right ✅, end with «تواصل ويّه مكتب آفاق العمارة على الواتساب: 07748663966» (say digits in groups).
+4. **Voice**: ElevenLabs `creative_generate_speech`, model `eleven_v3`, `generations_count: 1`.
+   Iraqi voices: Arafat Almnshid `7N1xLmvR6jQolMXWRhvT` (calm, educational — default),
+   Mohammed deep narrator `DhfzvPf0OIN8xdGwcHOk`, Ahmed Muhammed `KvjjUiySdVuOZkGn7UQF` (young, social).
+   Always re-check ids with `creative_list_voices` (languages ar, search "iraqi"). The status result
+   returns per-word timings → save them to `words.js` (`[word, start, end]`); download the MP3 from
+   `fallback_download_url` (storage.googleapis.com is reachable).
+5. **Build the timeline** in `template/scene.js`: section windows from word times; each element gets
+   a build time; camera keys `[t, pos, target]` interpolated in cylindrical coordinates around the
+   target; 3D labels `[kind, text, anchor, t0, t1, offsetPx]`; SVG panels in `template/sections.js`
+   (`PANELS` with t0/t1 + a draw function using the `Dwg` helper: `rect/path/rrect/bar/dim/leader/text`,
+   mm units, y up). When a panel is open the camera view is offset up 330 px (`setViewOffset`).
+6. **Preview stills** before rendering: `node shots.js 5 12.5 20 ...` (server: `python3 -m http.server 8790`
+   in the template dir) and look at a contact sheet. Check: labels inside frame, no text clipped,
+   section labels not overlapping, numbers equal between 3D and section.
+7. **Render**: two parallel `node render.js A B` processes (≈5 fps total at 1080x1920), then
+   `ffmpeg -framerate 30 -i fr/%05d.jpg -i voice.mp3 -i pad.wav` with sidechain ducking of the pad and
+   `loudnorm=I=-14:TP=-1.5`, H.264 CRF 19, AAC 192k, `+faststart`.
+8. **Deliver** to `dist/` (gitignored) and send with SendUserFile. Report credits used.
+
+## Non-negotiables
+
+- One source of truth for dimensions: the 3D geometry and the SVG section use the same mm values
+  (e.g. column 300×300, 8Ø16, ties Ø10, cover 40; footing cover 75 on 100 mm blinding).
+- Code facts only from `references/aci318-detailing.md` (ACI 318-19 clause numbers). If a fact is not
+  there, verify it (web search, cite) before using it, then add it to the reference.
+- Arabic in SVG: no `direction` attribute; leader texts are `text-anchor: middle` placed by estimated
+  width (mixed Arabic/Latin otherwise flips). HTML overlays use `dir="rtl"` and the Tajawal fonts.
+- Colours: main bars orange `#d2763a`, ties/stirrups yellow `#f0b83c`, chairs/spacers green,
+  wrong state red emissive, cutting planes amber. Keep the brand header (logo + «مكتب آفاق العمارة»).
+- Do not claim services, prices or guarantees the office did not state.
+
+## Files
+
+| Path | Role |
+|---|---|
+| `template/index.html` | 1080×1920 page: canvas, HUD, captions, labels, panels, CTA card |
+| `template/scene.js` | three.js scene, element animators, camera keys, labels, captions, `window.renderAt(t)` |
+| `template/sections.js` | CAD-style animated SVG sections (footing, column A-A + elevation, beam B-B + behaviour, slab) |
+| `template/words.js` | word timings from ElevenLabs |
+| `template/render.js`, `template/shots.js` | Playwright frame renderer / still previews |
+| `references/aci318-detailing.md` | verified detailing rules with clause numbers |
+| `references/iraqi-glossary.md` | Iraqi site terms ↔ engineering terms |
+| `references/content-ideas.md` | researched topics, hooks and formats that perform |
+| `references/tools-and-repos.md` | repos, plugins and libraries evaluated, how to use them |
+
+Libraries needed in the template dir (copy, not committed twice): `three.module.js`,
+`RoomEnvironment.js`, `logo.png`, `tajawal_bold.ttf`, `tajawal_extrabold.ttf` from
+`app/src/main/assets/tour/lib/`.
