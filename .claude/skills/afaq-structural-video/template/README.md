@@ -1,7 +1,7 @@
 # Template — «أخطاء تندفن جوّه الكونكريت» (v2)
 
 ```bash
-cp ../../../../app/src/main/assets/tour/lib/{three.module.js,RoomEnvironment.js,logo.png,tajawal_bold.ttf,tajawal_extrabold.ttf} .
+cp ../../../../app/src/main/assets/tour/lib/{three.module.js,RoomEnvironment.js,tajawal_bold.ttf,tajawal_extrabold.ttf} .
 # put voice.mp3 here, update words.js
 python3 -m http.server 8790 &
 node shots.js 5 15 25            # stills st_<t>.jpg

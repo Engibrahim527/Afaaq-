@@ -72,7 +72,7 @@ Paid — only on explicit request: ElevenLabs voices, vidIQ/Halai/Higgsfield AI 
 - Arabic in SVG: no `direction` attribute; leader texts are `text-anchor: middle` placed by estimated
   width (mixed Arabic/Latin otherwise flips). HTML overlays use `dir="rtl"` and the Tajawal fonts.
 - Colours: main bars orange `#d2763a`, ties/stirrups yellow `#f0b83c`, chairs/spacers green,
-  wrong state red emissive, cutting planes amber. Keep the brand header (logo + «مكتب آفاق العمارة»).
+  wrong state red emissive, cutting planes amber. Keep the brand header: the «بوابة الأفق» logo (`template/brand/app_icon.svg` in the header, `brand/mark_cream.svg` on the CTA card; full kit in `dist/brand`, colours navy #0F2A44, gold #C8873A, sand #F5F1EA) + «مكتب آفاق العمارة».
 - Do not claim services, prices or guarantees the office did not state.
 
 ## Files
@@ -90,5 +90,5 @@ Paid — only on explicit request: ElevenLabs voices, vidIQ/Halai/Higgsfield AI 
 | `references/tools-and-repos.md` | repos, plugins and libraries evaluated, how to use them |
 
 Libraries needed in the template dir (copy, not committed twice): `three.module.js`,
-`RoomEnvironment.js`, `logo.png`, `tajawal_bold.ttf`, `tajawal_extrabold.ttf` from
+`RoomEnvironment.js`, `tajawal_bold.ttf`, `tajawal_extrabold.ttf` from
 `app/src/main/assets/tour/lib/`.
