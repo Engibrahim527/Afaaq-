@@ -43,6 +43,26 @@ dimensions and Arabic text; here every bar, spacing and label is exact and match
    `loudnorm=I=-14:TP=-1.5`, H.264 CRF 19, AAC 192k, `+faststart`.
 8. **Deliver** to `dist/` (gitignored) and send with SendUserFile. Report credits used.
 
+## Free-by-default (owner's instruction: everything free)
+
+Use only free tools unless the user explicitly asks for a paid one, and state the cost first.
+
+| Need | Free tool |
+|---|---|
+| 3D structural scenes, CAD sections | this template (three.js + Playwright + ffmpeg) |
+| Showreel-grade motion, shot list, critique loop, synthesized score/SFX | plugin skill `motion-reel:motion-reel` |
+| Fast hook / intro, kinetic typography, beat cuts (1080p60) | `tweenkit:kinetic-cut-video` |
+| Step-by-step animated explainer page (wrong vs right, process) | `tweenkit:animation-html` |
+| Animated PPTX for clients | `tweenkit:animated-native-pptx` |
+| Word-by-word captions, React compositions | `remotion-best-practices`, `remotion-motion-graphics` (free ≤ 3 people) |
+| Hand-drawn style cartoon shorts | `animation-studio` plugin |
+| Hook, script, captions, hashtags, calendar | `social-media-skills:*` |
+| Trend research | vidIQ research tools (no generation) |
+| Voice | the office engineer records on a phone (best, free); word timings by local transcription |
+| Music | synthesized pad in this template, or motion-reel's synthesized score |
+
+Paid — only on explicit request: ElevenLabs voices, vidIQ/Halai/Higgsfield AI video, Creative Claw, Igly.
+
 ## Non-negotiables
 
 - One source of truth for dimensions: the 3D geometry and the SVG section use the same mm values
