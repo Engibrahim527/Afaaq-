@@ -1,7 +1,7 @@
 {
-  "versionCode": 6,
-  "versionName": "1.0.6",
+  "versionCode": 7,
+  "versionName": "1.0.7",
   "apk": "AfaqStudio.apk",
-  "date": "2026-12-25",
-  "notes": "3D tour: realistic materials, even lighting, smooth motion"
+  "date": "2026-12-26",
+  "notes": "Add afaq-structural-video skill: RC detailing reference, Iraqi glossary, video template, DXF sections"
 }
