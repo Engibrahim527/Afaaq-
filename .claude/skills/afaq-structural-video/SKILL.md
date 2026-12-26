@@ -92,3 +92,18 @@ Paid — only on explicit request: ElevenLabs voices, vidIQ/Halai/Higgsfield AI 
 Libraries needed in the template dir (copy, not committed twice): `three.module.js`,
 `RoomEnvironment.js`, `tajawal_bold.ttf`, `tajawal_extrabold.ttf` from
 `app/src/main/assets/tour/lib/`.
+
+## Office portfolio and real drawings (use in every new video)
+
+The owner asked that every future video show the office's own work, not invented houses.
+
+- **Facade renders**: `dist/portfolio/afaq_facade_01.jpg` … `_20.jpg` (20 facades by «آفاق العمارة»: modern, neoclassic, night/day, and a few Blender clay models with a caption bar). Not committed: the repo is public, so ask the owner before publishing them there.
+  - Use 8–12 photoreal ones as a fast montage (≈0.2 s each, slight zoom punch) titled «من تصاميم آفاق العمارة» just before the CTA, and/or cycling dimmed behind the CTA card.
+  - Pair a clay model with its finished render (e.g. 02 → 01, 05/06 → 07/08, 11 → 10) for a "من الموديل إلى الإظهار" reveal.
+  - Never present a render as a built house unless the owner says it was executed; label renders «الإظهار النهائي» or «تصميم مقترح».
+  - `afaq_facade_18.jpg` was cropped to remove a badge at the bottom; check any new image for third-party watermarks before use.
+- **Drawing sets**: `dist/plans/afaq_house_10x20_plans.pdf` (13 sheets: G-00 cover, A-00 site, A-01 ground, A-02 first, A-03 roof, A-04 facade, A-05 section, A-06/A-07 doors & windows, E-01/E-02, P-01/P-02).
+  - Rasterise with `pdftoppm -r 300`, crop the drawing area, and show each sheet **full screen width for ≈2 s**, panned slowly top→bottom with a caption bar (sheet name + number). A thumbnail or a 1-second flash is not enough: the owner said it "did not include the plans".
+  - Insert short pauses in the voice (music continues) so the viewer can read the sheets.
+  - A 3D massing built from the sheet dimensions (setbacks, levels, window schedule) can rise from the plan texture, then cut to the real render.
+- Reel 1 (`dist/afaq_reel1_la_tabni_v3.mp4`) is the reference for this sequence.
