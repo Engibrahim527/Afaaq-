@@ -140,7 +140,7 @@ function beam(svg) {
   d.text(0, 610, 'مقطع  B-B', 0.2, { fs: 34, color: '#ffcf4a' });
   d.leader(89, 61, 330, 400, '3Ø16 سفلي', 2.1, C.bar);
   d.leader(89, 439, 330, 150, '2Ø16 علوي', 2.3, C.bar);
-  d.leader(-80, 20, 300, 520, 'بسكت ٤ سم', 2.5, C.ok, { fs: 28 });
+  d.leader(-80, 20, 300, 520, 'سبيسر ٤ سم', 2.5, C.ok, { fs: 28 });
   // behaviour diagram (right)
   const e = new Dwg(svg, 590, 330, 1);
   e.path([[0, 0], [320, 0]], 0.9, '#cfe3f5', 10);
@@ -179,7 +179,7 @@ function slab(svg) {
 
 export const PANELS = [
   { t0: 12.2, t1: 17.5, title: 'مقطع في الأساس', sub: 'الحديد مرفوع عن التربة', build: footing },
-  { t0: 20.6, t1: 26.5, title: 'تفاصيل العمود', sub: 'مقطع A-A وتوزيع الأتاري', build: column },
+  { t0: 20.6, t1: 26.5, title: 'تفاصيل العمود', sub: 'مقطع A-A وتوزيع الاتاري', build: column },
   { t0: 29.2, t1: 34.7, title: 'تفاصيل الجسر', sub: 'مقطع B-B وسلوك الجسر', build: beam },
   { t0: 38.7, t1: 42.45, title: 'مقطع في السقف', sub: 'الشبكتين والكراسي', build: slab },
 ];

@@ -17,7 +17,7 @@ dimensions and Arabic text; here every bar, spacing and label is exact and match
    check every number against `references/aci318-detailing.md`. Values that depend on design
    (spacing, bar sizes) are shown as *examples* and the video carries the line
    «* القيم للتوضيح — الالتزام دائماً بالمخطط الإنشائي المعتمد». Never present a design value as a rule.
-   Use site vocabulary from `references/iraqi-glossary.md`.
+   Use ONLY the owner-confirmed site vocabulary in `references/iraqi-glossary.md` (سبيسر، طلعة، اتاري، كراسي، صبة نظافة، جسر، بتلو، قالب الخشب).
    To prove an example member actually works, check it with the project skills `rc-design` (beams)
    or `apec-col-design` (columns, joints, footings): vendored from concretepy, NSCP 2015 = ACI 318M-14
    based, benchmarks `ALL PASS`. Example: the video beam 300×500, 3Ø16/2Ø16, Ø10@100/200, span 3.4 m,

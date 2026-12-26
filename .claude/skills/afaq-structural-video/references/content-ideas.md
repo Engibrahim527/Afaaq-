@@ -20,7 +20,7 @@ Rules: Iraqi dialect, 30–90 s, hook in first 3 s, wrong → right, one topic p
 2. Lap splices: where to splice column bars (middle third, staggered) and lap length idea.
 3. Beam–column joint: ties continue through the joint; congestion; anchorage of beam bars.
 4. Stairs: wrong bar direction / no anchorage at landing.
-5. Cantilever balconies: main steel must be on top — the classic collapse mistake.
+5. Cantilevers «الطلعة» (balcony): main steel must be on top — the classic collapse mistake.
 6. Concrete mix and slump: adding water on site, cold joints, honeycombing.
 7. Curing in Iraqi summer (hot-weather concreting).
 8. Rising damp: DPC / bitumen at plinth level, sulfate-resistant cement in salty soil (سبخ).

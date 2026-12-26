@@ -37,13 +37,13 @@ site value above the 20 mm minimum).
   18.7.5.3 spacing so ≤ min(b/4, 6db, so = 100 + (350 − hx)/3 with 100 ≤ so ≤ 150 mm).
 - Intermediate frames, 18.4.3.3: so ≤ min(8db, 24 dtie, h/2, 300 mm) over lo; first hoop ≤ so/2 from joint face.
 - Joint (beam–column) region must also contain transverse reinforcement (18.8.3 / 15.7).
-Video message «الأتاري تتقارب بأطراف العمود» is correct; the exact so and lo come from the design.
+Video message «الاتاري تتقارب بأطراف العمود» is correct; the exact so and lo come from the design.
 
 ## Beams
 
 - Bottom bars at midspan resist tension from positive moment (simply supported / interior span) —
   «الحديد السفلي يقاوم الشدّ». Over supports of continuous beams the top steel is in tension.
-- Spacers (بسكت) keep the 40 mm cover to the stirrup; bars on the formwork = zero cover → corrosion.
+- Spacers (سبيسر) keep the 40 mm cover to the stirrup; bars on the formwork = zero cover → corrosion.
 - Min clear spacing between parallel bars (25.2.1): ≥ max(25 mm, db, 4/3 × max aggregate size).
 - Stirrups near supports usually closer (shear larger there; seismic beams 18.6.4: hoops over 2h from
   the face, first hoop ≤ 50 mm, so ≤ min(d/4, 6db, 150 mm)).
