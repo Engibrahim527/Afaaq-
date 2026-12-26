@@ -1,0 +1,2 @@
+# Vendored from github.com/albertp16/concretepy (MIT licence, setup.py), commit e4913fb, 2026-10-02.
+# Paths changed from ~/.claude/skills to .claude/skills (project install). Code otherwise unchanged.

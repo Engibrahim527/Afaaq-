@@ -18,6 +18,10 @@ dimensions and Arabic text; here every bar, spacing and label is exact and match
    (spacing, bar sizes) are shown as *examples* and the video carries the line
    «* القيم للتوضيح — الالتزام دائماً بالمخطط الإنشائي المعتمد». Never present a design value as a rule.
    Use site vocabulary from `references/iraqi-glossary.md`.
+   To prove an example member actually works, check it with the project skills `rc-design` (beams)
+   or `apec-col-design` (columns, joints, footings): vendored from concretepy, NSCP 2015 = ACI 318M-14
+   based, benchmarks `ALL PASS`. Example: the video beam 300×500, 3Ø16/2Ø16, Ø10@100/200, span 3.4 m,
+   wD 15 / wL 6 kN/m → OK, midspan flexure D/C 0.41. Say in the video that values are illustrative.
 3. **Script in Iraqi dialect**: hook ≤ 3 s, numbered sections (أولاً… ثانياً…), each = wrong ❌ then
    right ✅, end with «تواصل ويّه مكتب آفاق العمارة على الواتساب: 07748663966» (say digits in groups).
 4. **Voice**: ElevenLabs `creative_generate_speech`, model `eleven_v3`, `generations_count: 1`.
