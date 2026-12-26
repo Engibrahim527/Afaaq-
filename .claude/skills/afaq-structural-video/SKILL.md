@@ -97,7 +97,7 @@ Libraries needed in the template dir (copy, not committed twice): `three.module.
 
 The owner asked that every future video show the office's own work, not invented houses.
 
-- **Facade renders**: `dist/portfolio/afaq_facade_01.jpg` … `_20.jpg` (19 facades; number 18 was removed at the owner's request by «آفاق العمارة»: modern, neoclassic, night/day, and a few Blender clay models with a caption bar). Not committed: the repo is public, so ask the owner before publishing them there.
+- **Facade renders**: `dist/portfolio/afaq_facade_01.jpg` … `_20.jpg` (19 facades by «آفاق العمارة»; number 18 was removed at the owner's request: modern, neoclassic, night/day, and a few Blender clay models with a caption bar). Not committed: the repo is public, so ask the owner before publishing them there.
   - Use 8–12 photoreal ones as a fast montage (≈0.2 s each, slight zoom punch) titled «من تصاميم آفاق العمارة» just before the CTA, and/or cycling dimmed behind the CTA card.
   - Pair a clay model with its finished render (e.g. 02 → 01, 05/06 → 07/08, 11 → 10) for a "من الموديل إلى الإظهار" reveal.
   - Never present a render as a built house unless the owner says it was executed; label renders «الإظهار النهائي» or «تصميم مقترح».
