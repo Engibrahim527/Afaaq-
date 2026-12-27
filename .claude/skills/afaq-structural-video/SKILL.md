@@ -107,3 +107,13 @@ The owner asked that every future video show the office's own work, not invented
   - Insert short pauses in the voice (music continues) so the viewer can read the sheets.
   - A 3D massing built from the sheet dimensions (setbacks, levels, window schedule) can rise from the plan texture, then cut to the real render.
 - Reel 1 (`dist/afaq_reel1_la_tabni_v3.mp4`) is the reference for this sequence.
+
+## explainer-video engine (vendored skill, MIT)
+
+`.claude/skills/explainer-video` (from doorlessai/explainer-video) adds 133 deterministic Three.js/Canvas styles, a readcheck QA gate (clipped/overlapping text, frozen frames) and 14 procedural Foley cues.
+- The engine is not in this repo. Bootstrap it as its SKILL.md says (`git clone --depth 1` into `~/.cache/doorlessai/explainer-video`, then `npm install --ignore-scripts`). In the cloud container also `export CHROME_PATH=/opt/pw-browsers/chromium` (it does not find Playwright's Chromium by itself).
+- Styles that fit Afaq content: `structural-load-sketch` (RC section on graph paper, load arrows, failure modes — best match), `engineering-force-diagram`, `civic-infra-exploded`, `lesics-engineering-3d`, `machine-cutaway-3d`, `heritage-architecture-walk`, `quiz-countdown-hook` and `viral-retention-hook` (hooks), `before-after-ux-slider` (❌/✅ comparisons), `rich-vs-broke-cashflow` / `inflation-basket-shrink` (cost reels).
+- Its free TTS (`edge-tts`, Iraqi voices `ar-IQ-BasselNeural` / `ar-IQ-RanaNeural`) needs `speech.platform.bing.com`, which the environment's network must allow. Until then, use the ElevenLabs voice the owner chose.
+- Its demo text is English and left-to-right. For Arabic set `direction = "rtl"` on the canvas context and check the result with readcheck plus a contact sheet before rendering.
+- Keep the Afaq rules above: Iraqi terms, the office's own facades and drawings, logo + WhatsApp CTA, no invented prices or guarantees.
+
