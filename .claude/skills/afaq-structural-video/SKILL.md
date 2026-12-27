@@ -117,3 +117,12 @@ The owner asked that every future video show the office's own work, not invented
 - Its demo text is English and left-to-right. For Arabic set `direction = "rtl"` on the canvas context and check the result with readcheck plus a contact sheet before rendering.
 - Keep the Afaq rules above: Iraqi terms, the office's own facades and drawings, logo + WhatsApp CTA, no invented prices or guarantees.
 
+
+## Reference account the owner learns from (Dec 2026)
+
+Public Facebook profile «المهندسة نور احمد» (Iraqi engineer, talking head): a site-topic reel (الحدل وتكسر الأرضيات, 85 s) got 9.9K views and 28 comments; a 142 s design-set reel got 6.6K; an 8 s personal-opinion reel got 43.8K views and 74 comments. Lessons for Afaq reels:
+- A real person's face and Iraqi voice for at least the first 2–3 s, then the office's drawings and animations.
+- One site problem per reel (الحدل، صبة النظافة، السبيسر، الجسر، البتلو), phrased as the viewer's own question.
+- A clear engineering opinion ("رأيي بصراحة…") draws comments; even corrections in the comments raise reach.
+- On Facebook a 60–90 s reel works when the speaker is trusted. On Instagram and TikTok stay at 20–40 s.
+- Learn the format only. Never copy her scripts, footage or wording.
